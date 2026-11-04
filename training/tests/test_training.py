@@ -7,20 +7,33 @@ import pytest
 from model import training as t
 
 REQUIRED = ["--binary_data_file=b", "--tabular_data_file=t",
-            "--sequences_file=s", "--model_output_directory=o"]
+            "--sequences_file=s", "--model_output_directory=o",
+            "--arm=a", "--gripper=g", "--cameras=c1+c2"]
 
 
 def args(*extra):
     return t.parse_args(REQUIRED + list(extra))
 
 
-def test_xarm_defaults():
+def test_generic_defaults():
     a = args()
-    assert (a.arm, a.gripper, a.gripper_read_key) == ("xarm", "xarm-gripper", "pos")
-    assert (a.gripper_open, a.gripper_closed) == (840.0, 2.0)
-    assert a.cameras == "scene-cam wrist-cam"
+    assert a.gripper_read_key == "position"
+    assert (a.gripper_open, a.gripper_closed) == (100.0, 0.0)
     assert a.task_prefix.split()[0] == "task:"
     assert (a.batch_size, a.chunk_size) == (8, 100)
+
+
+@pytest.mark.parametrize("drop", ["--arm", "--gripper", "--cameras"])
+def test_component_args_required(drop):
+    full = REQUIRED
+    with pytest.raises(SystemExit):
+        t.parse_args([x for x in full if not x.startswith(drop + "=")])
+
+
+def test_empty_gripper_means_no_channel():
+    argv = ["--binary_data_file=b", "--tabular_data_file=t", "--sequences_file=s",
+            "--model_output_directory=o", "--arm=a", "--cameras=c1", "--gripper="]
+    assert t.parse_args(argv).gripper == ""
 
 
 def test_n_action_steps_zero_means_chunk_size():
@@ -57,30 +70,32 @@ def write_tabular(path, gripper_output):
     pd.DataFrame(rows).to_parquet(path, index=False)
 
 
-def test_fold_gripper_reads_pos_by_default(tmp_path):
+def test_fold_gripper_reads_position_by_default(tmp_path):
     tab = tmp_path / "tabular.parquet"
-    write_tabular(tab, {"pos": 840})
+    write_tabular(tab, {"position": 100})
     a = t.parse_args(["--binary_data_file=b", f"--tabular_data_file={tab}",
-                      "--sequences_file=s", "--model_output_directory=o"])
+                      "--sequences_file=s", "--model_output_directory=o",
+                      "--arm=xarm", "--gripper=xarm-gripper", "--cameras=c1"])
     stats = t.fold_gripper(a, tmp_path, t.Progress())
     assert stats["state_dim"] == 7
-    assert stats["gripper_min"] == 0.0  # 840 is fully open
+    assert stats["gripper_min"] == 0.0  # 100 is fully open
 
 
 def test_fold_gripper_custom_key(tmp_path):
     tab = tmp_path / "tabular.parquet"
-    write_tabular(tab, {"position": 0})
+    write_tabular(tab, {"pos": 2})
     a = t.parse_args(["--binary_data_file=b", f"--tabular_data_file={tab}", "--sequences_file=s",
-                      "--model_output_directory=o", "--gripper_read_key=position",
-                      "--gripper_open=100", "--gripper_closed=0"])
-    assert t.fold_gripper(a, tmp_path, t.Progress())["gripper_max"] == 1.0  # 0 is fully closed
+                      "--model_output_directory=o", "--arm=xarm", "--gripper=xarm-gripper", "--cameras=c1", "--gripper_read_key=pos",
+                      "--gripper_open=840", "--gripper_closed=2"])
+    assert t.fold_gripper(a, tmp_path, t.Progress())["gripper_max"] == 1.0  # 2 is fully closed
 
 
 def test_fold_gripper_missing_key_names_found_keys(tmp_path):
     tab = tmp_path / "tabular.parquet"
-    write_tabular(tab, {"position": 50})
+    write_tabular(tab, {"pos": 50})
     a = t.parse_args(["--binary_data_file=b", f"--tabular_data_file={tab}",
-                      "--sequences_file=s", "--model_output_directory=o"])
+                      "--sequences_file=s", "--model_output_directory=o",
+                      "--arm=xarm", "--gripper=xarm-gripper", "--cameras=c1"])
     with pytest.raises(SystemExit, match=r"position.*gripper_read_key"):
         t.fold_gripper(a, tmp_path, t.Progress())
 

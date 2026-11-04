@@ -1,4 +1,4 @@
-"""ACT training script for xArm6 sequence datasets.
+"""ACT training script for Viam sequence datasets.
 
 Runs as a Viam custom training job in the "LeRobot SmolVLA for SO-101"
 training container, which already has every dependency below installed at
@@ -7,7 +7,7 @@ these exact versions.
 from setuptools import find_packages, setup
 
 setup(
-    name="act-xarm",
+    name="act-policy",
     version="0.1.0",
     packages=find_packages(),
     install_requires=[

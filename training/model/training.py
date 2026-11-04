@@ -1,6 +1,6 @@
 """ACT training script for Viam custom training.
 
-Takes a Viam sequence dataset of xArm6 demonstrations and produces a LeRobot
+Takes a Viam sequence dataset of robot demonstrations and produces a LeRobot
 ACT checkpoint that ``viam-labs:vla:policy`` can load. Forked from
 viam-labs/smolvla-so101-training at dee67ad.
 
@@ -12,7 +12,7 @@ Stages:
            arm's joints, measure fps, convert to LeRobot, check the dataset.
   train    prepare, then train an ACT policy and write the checkpoint.
 
-Every log line from this script is tagged ``act_xarm`` and written as
+Every log line from this script is tagged ``act_policy`` and written as
 plain ``key=value`` text. A heartbeat line every ``--heartbeat_s`` seconds says
 which stage is running and how far it has got, so a quiet log means a stall.
 """
@@ -38,7 +38,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-logger = logging.getLogger("act_xarm")
+logger = logging.getLogger("act_policy")
 
 # Fraction a sequence's measured frame rate may differ from the dataset median.
 FPS_TOLERANCE = 0.02
@@ -67,14 +67,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     # Ours.
     p.add_argument("--stage", choices=("prepare", "train", "probe_io"), default="train",
                    help="probe_io: time image-copy methods on a sample, then exit")
-    p.add_argument("--arm", default="xarm")
-    p.add_argument("--gripper", default="xarm-gripper",
-                   help="gripper component; empty for no gripper channel")
-    p.add_argument("--gripper_read_key", default="pos",
+    p.add_argument("--arm", required=True)
+    p.add_argument("--gripper", required=True,
+                   help="gripper component; pass an empty value (gripper=) for no gripper channel")
+    p.add_argument("--gripper_read_key", default="position",
                    help="key in the gripper's DoCommand {\"get\": true} response that holds its reading")
-    p.add_argument("--gripper_open", type=float, default=840.0)
-    p.add_argument("--gripper_closed", type=float, default=2.0)
-    p.add_argument("--cameras", default="scene-cam wrist-cam",
+    p.add_argument("--gripper_open", type=float, default=100.0)
+    p.add_argument("--gripper_closed", type=float, default=0.0)
+    p.add_argument("--cameras", required=True,
                    help="camera names separated by + or spaces; the first sets the frame clock")
     p.add_argument("--image_size", type=int, default=0,
                    help="downscale images so the longest side is this many pixels; 0 keeps the camera's size")
@@ -794,8 +794,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     progress = Progress()
     stop = start_heartbeat(progress, args.heartbeat_s)
-    work = Path(args.work_dir) if args.work_dir else Path(tempfile.mkdtemp(prefix="act-xarm-"))
-    export_dir, dataset_root, repo_id = work / "export", work / "lerobot", "local/xarm-dataset"
+    work = Path(args.work_dir) if args.work_dir else Path(tempfile.mkdtemp(prefix="act-policy-"))
+    export_dir, dataset_root, repo_id = work / "export", work / "lerobot", "local/act-dataset"
     for d in (dataset_root, export_dir):
         if d.exists():
             shutil.rmtree(d)

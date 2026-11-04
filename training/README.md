@@ -1,11 +1,14 @@
-# act-xarm
+# act-policy
 
-A Viam custom training script that trains an
+A generic Viam custom training script that trains an
 [ACT](https://huggingface.co/docs/lerobot/act) policy from scratch on
-demonstrations recorded from an xArm6, and produces a model that the
-`viam-labs:vla:policy` service can run. It works for any task: the
-instruction for each demonstration comes from a tag, and the component names
-are arguments.
+demonstrations of any arm, gripper and cameras captured in a Viam sequence
+dataset, and produces a model that the `viam-labs:vla:policy` service can run.
+It works for any task: the instruction for each demonstration comes from a tag,
+and the component names are arguments.
+
+It is published with the **Robot policy** task type, so the models it trains
+show up as robot policies in the registry.
 
 It is a small fork of
 [`viam-labs/smolvla-so101-training`](https://github.com/viam-labs/smolvla-so101-training)
@@ -21,15 +24,13 @@ The script takes a Viam **sequence dataset**: recordings made with
   joints, plus one for the gripper if there is one.
 - **The gripper's `DoCommand`**, captured with
   `{"docommand_input": {"get": true}}`. The response needs a numeric value
-  under the key `gripper_read_key` (default `pos`); set `gripper_open` and
+  under the key `gripper_read_key` (default `position`); set `gripper_open` and
   `gripper_closed` to its value at each end. To train without a gripper, pass
   `gripper=` empty.
-- **Each camera's `GetImages`**. The defaults are a scene camera and a wrist
-  camera.
+- **Each camera's `GetImages`**.
 
-The component names default to `xarm`, `xarm-gripper`, `scene-cam` and
-`wrist-cam`. If yours differ, pass `arm`, `gripper` and `cameras` (see
-[Arguments](#arguments)).
+Pass your component names as the required `arm`, `gripper` and `cameras`
+arguments (see [Arguments](#arguments)).
 
 The instruction comes from a tag: `task:`, which is what the
 [capture-control web app](https://github.com/viam-labs/capture-control-webapp)
@@ -65,12 +66,12 @@ that rate, so it is also the rate its controller needs to use.
 7. **Writes the model**. This is the checkpoint, plus `viam_training.json` and
    `loss_curve.json`, which holds the loss at every logged step.
 
-Every log line is plain `key=value` text tagged `act_xarm`. A heartbeat
+Every log line is plain `key=value` text tagged `act_policy`. A heartbeat
 line every minute says which stage is running, so a quiet log means a stall.
 
 ## Running it
 
-The script is `act-xarm` in the Viam registry. Run it in the public
+The script is `act-policy` in the Viam registry. Run it in the public
 training container **LeRobot SmolVLA for SO-101 (0.1: NVIDIA driver env)**.
 The container already has LeRobot, the converter and the base models
 installed. It is reused because it pins the same LeRobot commit that
@@ -78,18 +79,17 @@ installed. It is reused because it pins the same LeRobot commit that
 deployed.
 
 In the Viam app, train a model on your sequence dataset with **Custom**
-training: choose `act-xarm` as the script and that container from the
+training: choose `act-policy` as the script and that container from the
 container list, then add any [arguments](#arguments).
 
 With the CLI (version 1.12.0 or later), find the container's ID with
 `viam train containers list --org-id=<org id>`, then submit:
 
 ```bash
-viam train submit custom from-registry --dataset-id=<dataset id> --org-id=<org id> --model-name=<model name> --model-version=<new version> --script-name=<namespace>:act-xarm --version=<script version> --container-id=<container id> --args=arm=xarm,gripper=xarm-gripper,gripper_read_key=pos,gripper_open=840,gripper_closed=2,cameras=scene-cam+wrist-cam
+viam train submit custom from-registry --dataset-id=<dataset id> --org-id=<org id> --model-name=<model name> --model-version=<new version> --script-name=<namespace>:act-policy --version=<script version> --container-id=<container id> --args=arm=xarm,gripper=xarm-gripper,gripper_read_key=pos,gripper_open=840,gripper_closed=2,cameras=scene-cam+wrist-cam
 ```
 
-Viam splits `--args` on commas, so separate camera names with `+`. The defaults
-already match the workshop's cameras, so you can leave `cameras` out.
+Viam splits `--args` on commas, so `cameras` uses `+` between names.
 
 ```bash
 viam train logs --job-id=<job id>
@@ -114,11 +114,11 @@ Pass these with `--args key=value,key=value`. A value that holds a list uses
 | `log_freq` | 50 | `lerobot-train` logs a line every this many steps |
 | `use_amp` | `true` | Mixed precision. On a GPU that supports bf16 it passes `--accelerator.mixed_precision=bf16`; `viam_training.json` records the precision actually used. Ignored on cpu and mps |
 | `num_workers` | 12 | Data loader workers |
-| `arm` | `xarm` | The arm component |
-| `gripper` | `xarm-gripper` | The gripper component; empty for no gripper |
-| `gripper_read_key` | `pos` | The key in the gripper's `{"get": true}` response that holds its reading |
-| `gripper_open`, `gripper_closed` | 840, 2 | The gripper's raw readings when open and closed |
-| `cameras` | `scene-cam wrist-cam` | Camera names, separated by `+` or spaces. The first sets the frame clock |
+| `arm` | Required | The arm component |
+| `gripper` | Required | The gripper component; pass an empty value (`gripper=`) for no gripper channel |
+| `gripper_read_key` | `position` | The key in the gripper's `{"get": true}` response that holds its reading |
+| `gripper_open`, `gripper_closed` | 100, 0 | The gripper's raw readings when open and closed |
+| `cameras` | Required | Camera names, separated by `+` or spaces. The first sets the frame clock |
 | `image_size` | 0 | Downscale images so the longest side is this many pixels. 0 keeps the camera's size. See Choosing the defaults |
 | `tolerance_s` | 0.05 | How far apart in seconds an arm reading and its gripper reading can be |
 | `task_prefix` | `task: cmd:` | The tag prefixes that mark the instruction, separated by spaces and tried in order |
@@ -132,12 +132,16 @@ The I/O tuning arguments (`copy_images`, `copy_threads`, `copy_method`,
 `probe_files`, `probe_tests`, `heartbeat_s`, `binary_root`, `work_dir`) are
 not listed here. See `--help`.
 
-### Using SO-101 data
+### Example: xArm6 with its gripper
 
-To train on an SO-101 sequence dataset instead, override the component
-arguments: `arm=<so101 arm>`, `gripper=<so101 gripper>`,
-`gripper_read_key=position`, `gripper_open=100`, `gripper_closed=0`, and
-`cameras=overhead-camera+wrist-camera`.
+The xArm6 gripper reports `pos` from 2 (closed) to 840 (open), so override the
+gripper defaults: `gripper_read_key=pos`, `gripper_open=840`,
+`gripper_closed=2`.
+
+### Example: SO-101
+
+The defaults already fit the SO-101 gripper, so pass only `arm`, `gripper` and
+`cameras`.
 
 ### Cameras
 
@@ -198,11 +202,11 @@ This is slow, so it is meant for checking a dataset, not for training a model.
 From `training/`:
 
 ```bash
-tar -czf act-xarm-<version>.tar.gz setup.py model
+tar -czf act-policy-<version>.tar.gz setup.py model
 ```
 
 ```bash
-viam training-script upload --org-id=<org id> --path=act-xarm-<version>.tar.gz --script-name=act-xarm --version=<version> --framework=registry --module-resource=viam-labs:vla:policy --visibility=<private|public>
+viam training-script upload --org-id=<org id> --path=act-policy-<version>.tar.gz --script-name=act-policy --version=<version> --framework=registry --type=robot_policy --module-resource=viam-labs:vla:policy --url=https://github.com/viam-devrel/xarm-act-stacking --visibility=<private|public>
 ```
 
 Bump `version` in `setup.py` to match.
