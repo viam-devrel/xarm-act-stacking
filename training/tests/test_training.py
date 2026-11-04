@@ -114,3 +114,23 @@ def test_mixed_precision():
     assert t.mixed_precision("false", "cuda", gpu) == "no"
     assert t.mixed_precision("true", "cuda", {"bf16_supported": False}) == "no"
     assert t.mixed_precision("true", "mps", gpu) == "no"
+
+
+def test_cameras_normalized():
+    assert args("--cameras='a b'").cameras == "a b"
+    assert args("--cameras=a+b").cameras == "a b"
+    assert args("--cameras=a  b").cameras == "a b"
+    assert args('--cameras="a+b"').cameras == "a b"
+
+
+def test_empty_cameras_exits():
+    with pytest.raises(SystemExit):
+        args("--cameras=''")
+
+
+def test_measure_fps_unknown_clock_camera():
+    df = pd.DataFrame({"sequence_id": ["s"] * 3,
+                       "timestamp": pd.to_datetime([0, 50, 100], unit="ms"),
+                       "component_name": "cam-a"})
+    with pytest.raises(SystemExit, match="cam-a"):
+        t.measure_fps(df, "'cam-a", t.Progress())

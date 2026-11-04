@@ -75,7 +75,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--gripper_open", type=float, default=840.0)
     p.add_argument("--gripper_closed", type=float, default=2.0)
     p.add_argument("--cameras", default="scene-cam wrist-cam",
-                   help="space-separated; the first sets the frame clock")
+                   help="camera names separated by + or spaces; the first sets the frame clock")
     p.add_argument("--image_size", type=int, default=0,
                    help="downscale images so the longest side is this many pixels; 0 keeps the camera's size")
     p.add_argument("--clamp_joint", default="",
@@ -121,6 +121,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                         "default: the binary Parquet file's parent's parent")
     p.add_argument("--work_dir", default="", help="default: a temporary directory")
     args = p.parse_args(argv)
+    # Viam --args splits on commas and may pass quotes through literally, so
+    # accept + or whitespace between camera names and drop stray quotes.
+    args.cameras = " ".join(c.strip("'\"") for c in re.split(r"[\s+]+", args.cameras) if c.strip("'\""))
+    if not args.cameras:
+        p.error("--cameras needs at least one camera name")
     if args.chunk_size < 1:
         p.error(f"--chunk_size must be at least 1, got {args.chunk_size}")
     if args.image_size < 0:
@@ -526,8 +531,12 @@ def measure_fps(binary: pd.DataFrame, clock_camera: str, progress: Progress) -> 
     job. If more than FPS_MAX_OFF_FRACTION are off, the recording rate itself is
     inconsistent and the job stops.
     """
+    clock = binary[binary.component_name == clock_camera]
+    if clock.empty:
+        raise SystemExit(f"no images from clock camera {clock_camera!r}; "
+                         f"the dataset has {sorted(binary.component_name.unique())} (check --cameras)")
     rates = {}
-    for sid, b in binary[binary.component_name == clock_camera].groupby("sequence_id"):
+    for sid, b in clock.groupby("sequence_id"):
         t = b.timestamp.sort_values().astype("int64").to_numpy() / 1e6
         if len(t) > 1:
             rates[sid] = (len(t) - 1) / (t[-1] - t[0])

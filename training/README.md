@@ -85,12 +85,11 @@ With the CLI (version 1.12.0 or later), find the container's ID with
 `viam train containers list --org-id=<org id>`, then submit:
 
 ```bash
-viam train submit custom from-registry --dataset-id=<dataset id> --org-id=<org id> --model-name=<model name> --model-version=<new version> --script-name=<namespace>:act-xarm --version=<script version> --container-id=<container id> --args=arm=xarm,gripper=xarm-gripper,gripper_read_key=pos,gripper_open=840,gripper_closed=2,cameras="'scene-cam wrist-cam'"
+viam train submit custom from-registry --dataset-id=<dataset id> --org-id=<org id> --model-name=<model name> --model-version=<new version> --script-name=<namespace>:act-xarm --version=<script version> --container-id=<container id> --args=arm=xarm,gripper=xarm-gripper,gripper_read_key=pos,gripper_open=840,gripper_closed=2,cameras=scene-cam+wrist-cam
 ```
 
-Viam splits `--args` on commas, so a value that holds a space-separated list,
-like `cameras`, needs single quotes inside double quotes, as above. In the
-Viam app, enter the same `key=value` pairs without the shell quoting.
+Viam splits `--args` on commas, so separate camera names with `+`. The defaults
+already match the workshop's cameras, so you can leave `cameras` out.
 
 ```bash
 viam train logs --job-id=<job id>
@@ -103,7 +102,7 @@ you trained.
 ## Arguments
 
 Pass these with `--args key=value,key=value`. A value that holds a list uses
-`+` between its items, or spaces inside single quotes where noted.
+`+` between its items.
 
 | Argument | Default | What it sets |
 | --- | --- | --- |
@@ -119,7 +118,7 @@ Pass these with `--args key=value,key=value`. A value that holds a list uses
 | `gripper` | `xarm-gripper` | The gripper component; empty for no gripper |
 | `gripper_read_key` | `pos` | The key in the gripper's `{"get": true}` response that holds its reading |
 | `gripper_open`, `gripper_closed` | 840, 2 | The gripper's raw readings when open and closed |
-| `cameras` | `scene-cam wrist-cam` | Camera names, separated by spaces. The first sets the frame clock |
+| `cameras` | `scene-cam wrist-cam` | Camera names, separated by `+` or spaces. The first sets the frame clock |
 | `image_size` | 0 | Downscale images so the longest side is this many pixels. 0 keeps the camera's size. Placeholder; see Choosing the defaults |
 | `tolerance_s` | 0.05 | How far apart in seconds an arm reading and its gripper reading can be |
 | `task_prefix` | `task: cmd:` | The tag prefixes that mark the instruction, separated by spaces and tried in order |
@@ -138,7 +137,7 @@ not listed here. See `--help`.
 To train on an SO-101 sequence dataset instead, override the component
 arguments: `arm=<so101 arm>`, `gripper=<so101 gripper>`,
 `gripper_read_key=position`, `gripper_open=100`, `gripper_closed=0`, and
-`cameras` set to the dataset's camera names.
+`cameras=overhead-camera+wrist-camera`.
 
 ### Cameras
 
