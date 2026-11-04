@@ -84,9 +84,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--task_prefix", default="task: cmd:",
                    help="space-separated tag prefixes that mark the instruction, tried in order; "
                         "task: is what the capture-control web app writes")
-    # Training defaults: ACT's own (batch 8, chunk 100). steps is tuned against
-    # a real job; see the README's "Choosing the defaults".
-    p.add_argument("--steps", type=int, default=20000)
+    # Training defaults: ACT's own (batch 8, chunk 100). steps is tuned from a
+    # measured job; see the README's "Choosing the defaults".
+    p.add_argument("--steps", type=int, default=50000)
     p.add_argument("--batch_size", type=int, default=8)
     p.add_argument("--num_workers", type=int, default=12, help="lerobot-train data loader workers")
     p.add_argument("--use_amp", choices=("true", "false"), default="true",

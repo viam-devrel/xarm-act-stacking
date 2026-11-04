@@ -106,7 +106,7 @@ Pass these with `--args key=value,key=value`. A value that holds a list uses
 
 | Argument | Default | What it sets |
 | --- | --- | --- |
-| `steps` | 20000 | Training steps. Placeholder; see Choosing the defaults |
+| `steps` | 50000 | Training steps. See Choosing the defaults |
 | `batch_size` | 8 | Samples per step |
 | `chunk_size` | 100 | Actions ACT predicts per call |
 | `n_action_steps` | 0 | Actions the policy plays out per call, at most `chunk_size`. 0 means `chunk_size`. Saved in the model's `config.json`. `viam-labs:vla:controller` runs at most `min(actions_per_chunk, n_action_steps)` of each chunk, so keep this at or above the `actions_per_chunk` you deploy with |
@@ -119,7 +119,7 @@ Pass these with `--args key=value,key=value`. A value that holds a list uses
 | `gripper_read_key` | `pos` | The key in the gripper's `{"get": true}` response that holds its reading |
 | `gripper_open`, `gripper_closed` | 840, 2 | The gripper's raw readings when open and closed |
 | `cameras` | `scene-cam wrist-cam` | Camera names, separated by `+` or spaces. The first sets the frame clock |
-| `image_size` | 0 | Downscale images so the longest side is this many pixels. 0 keeps the camera's size. Placeholder; see Choosing the defaults |
+| `image_size` | 0 | Downscale images so the longest side is this many pixels. 0 keeps the camera's size. See Choosing the defaults |
 | `tolerance_s` | 0.05 | How far apart in seconds an arm reading and its gripper reading can be |
 | `task_prefix` | `task: cmd:` | The tag prefixes that mark the instruction, separated by spaces and tried in order |
 | `clamp_joint` | none | `INDEX:MAX_DEGREES`, for example `3:95`, to clamp one joint |
@@ -150,8 +150,33 @@ into underscores.
 
 ## Choosing the defaults
 
-Placeholder. The `steps` and `image_size` defaults, and the rest of this
-section, are set after a measured job.
+Measured on 2026-11-04, cloud job `6aeb7fa498a7b83c51560407`, script 0.0.2, in
+the "LeRobot SmolVLA for SO-101 (0.1: NVIDIA driver env)" container:
+
+- The GPU was an NVIDIA A100-SXM4-40GB. Mixed precision was bf16, chosen
+  automatically.
+- The dataset was SO-101, with 240 episodes, 85,175 frames at 20 fps, and two
+  640x480 cameras.
+- Training took a median of 0.081 s per step at batch 8, with `image_size` 0.
+- Stage times:
+  - The image copy took 567 s for 170,874 images (3.1 GB).
+  - The video conversion took 1,220 s.
+  - 200 training steps took 79 s.
+
+The workshop dataset is about 50 episodes of about 20 s at 10 Hz, which is
+about 10,000 frames. At 0.081 s per step, 50,000 steps take about 68 minutes of
+training. Preparation should take about 5 minutes at that size, since copying
+and conversion scale with the frame count.
+
+- **`steps` is 50000.** That's about 40 passes over 10,000 frames at batch 8
+  (1,250 steps per pass).
+- **`batch_size` is 8.** That's ACT's standard. The A100 has room for more, but
+  a larger batch would need its own timing run and a scaled learning rate.
+- **`image_size` is 0**, the native size, because time per step isn't the
+  bottleneck.
+
+Recheck all of this on xArm data. The first xArm run's `median_step_s` and
+stage times are the numbers to compare.
 
 ## Running it locally
 
