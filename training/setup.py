@@ -11,7 +11,7 @@ setup(
     version="0.0.1",
     packages=find_packages(),
     install_requires=[
-        "lerobot @ git+https://github.com/huggingface/lerobot@ff7cc3de1de830f5f3276918a013d04bdf9ea4be",
+        "lerobot[training] @ git+https://github.com/huggingface/lerobot@ff7cc3de1de830f5f3276918a013d04bdf9ea4be",
         "viam-sequence-to-lerobot @ git+https://github.com/viam-labs/viam-sequence-to-lerobot@70ab3f253e8b",
         "pandas",
         "pyarrow",
