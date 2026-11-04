@@ -465,7 +465,14 @@ def fold_gripper(args, export_dir: Path, progress: Progress) -> dict:
         grip = tab[(tab.component_name == args.gripper) & (tab.method_name == "DoCommand")].copy()
         if grip.empty:
             raise SystemExit(f"no DoCommand rows for gripper {args.gripper!r}")
-        grip["position"] = grip.payload.map(lambda s: json.loads(s)["docommand_output"]["position"])
+        outputs = grip.payload.map(lambda s: json.loads(s)["docommand_output"])
+        key = args.gripper_read_key
+        if not any(key in o for o in outputs):
+            raise SystemExit(f"gripper {args.gripper!r} DoCommand output has no {key!r} key; "
+                             f"found {sorted(outputs.iloc[0])} (set --gripper_read_key)")
+        grip["position"] = outputs.map(lambda o: o.get(key))
+        stats["gripper_rows_missing_key"] = int(grip.position.isna().sum())
+        grip = grip.dropna(subset=["position"])
         out = []
         for sid, a in arm.groupby("sequence_id"):
             g = grip[grip.sequence_id == sid].sort_values("timestamp")
@@ -792,7 +799,7 @@ def main(argv: list[str] | None = None) -> int:
                                    fold["state_dim"], len(summary.skipped), progress)
         provenance = {
             **report,
-            "gripper": {"component": args.gripper, "open_value": args.gripper_open,
+            "gripper": {"component": args.gripper, "read_key": args.gripper_read_key, "open_value": args.gripper_open,
                         "closed_value": args.gripper_closed, "encoding": "0 = open, 1 = closed"},
             "clamp_joint": args.clamp_joint or None,
             "vcodec": vcodec,
