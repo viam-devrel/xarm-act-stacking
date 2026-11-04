@@ -606,6 +606,7 @@ def convert(args, export_dir: Path, dataset_root: Path, repo_id: str, fps: int, 
         action_space="joints",
         fps=fps,
         tolerance_s=args.tolerance_s,
+        image_size=args.image_size or None,
         vcodec=vcodec,
     ))
     for sid, reason in summary.skipped:
@@ -626,6 +627,9 @@ def check_dataset(args, dataset_root: Path, repo_id: str, fps: int, n_sequences:
     feats = ds.meta.features
     expected_cams = {camera_feature_key(c) for c in args.cameras.split()}
     cams = {k for k in feats if k.startswith("observation.images.")}
+    shapes = {k: list(feats[k]["shape"]) for k in sorted(cams)}
+    for k, shape in shapes.items():
+        logger.info(kv(event="camera_shape", key=k, shape="x".join(map(str, shape))))
     problems = []
     if list(feats["observation.state"]["shape"]) != [state_dim]:
         problems.append(f"state shape {feats['observation.state']['shape']} != {state_dim}")
@@ -644,6 +648,7 @@ def check_dataset(args, dataset_root: Path, repo_id: str, fps: int, n_sequences:
         "fps": ds.meta.fps,
         "state_dim": state_dim,
         "camera_keys": sorted(cams),
+        "camera_shapes": shapes,
         "tasks": tasks,
     }
     if problems:
