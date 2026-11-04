@@ -350,6 +350,7 @@ def probe_gpu() -> dict:
     info["torch_warning"] = " | ".join(str(w.message) for w in caught)[:300].replace(" ", "_") or "none"
     if info["cuda_available"]:
         info["device_name"] = torch.cuda.get_device_name(0).replace(" ", "_")
+        info["bf16_supported"] = bool(torch.cuda.is_bf16_supported(including_emulation=False))
     else:
         try:
             torch.cuda.init()
@@ -690,14 +691,20 @@ def summarize_curve(curve: list[dict]) -> dict:
             "median_step_s": round(statistics.median(step_s), 3) if step_s else None}
 
 
-def train(args, dataset_root: Path, repo_id: str, work: Path, progress: Progress,
-          gpu: dict) -> tuple[Path, list[dict]]:
-    out = work / "train"
-    exe = Path(sys.executable).with_name("lerobot-train")
+def mixed_precision(use_amp: str, device: str, gpu: dict) -> str:
+    """What --accelerator.mixed_precision gets. LeRobot reads precision only
+    from there (the policy's own amp field is never read). bf16 only where the
+    GPU supports it natively, not through emulation."""
+    if use_amp == "true" and device.startswith("cuda") and gpu.get("bf16_supported"):
+        return "bf16"
+    return "no"
+
+
+def train_command(args, exe: str, dataset_root: Path, repo_id: str, out: Path,
+                  precision: str) -> list[str]:
     cmd = [
-        str(exe) if exe.exists() else "lerobot-train",
-        "--policy.path=lerobot/smolvla_base",
-        "--policy.input_features=null",
+        exe,
+        "--policy.type=act",
         f"--dataset.repo_id={repo_id}",
         f"--dataset.root={dataset_root}",
         f"--steps={args.steps}",
@@ -705,20 +712,27 @@ def train(args, dataset_root: Path, repo_id: str, work: Path, progress: Progress
         f"--num_workers={args.num_workers}",
         f"--log_freq={args.log_freq}",
         f"--save_freq={args.save_freq or max(1, args.steps // 3)}",
+        f"--policy.chunk_size={args.chunk_size}",
         f"--policy.n_action_steps={args.n_action_steps}",
-        f"--policy.scheduler_warmup_steps={args.warmup_steps or max(1, args.steps // 30)}",
-        f"--policy.scheduler_decay_steps={args.decay_steps or args.steps}",
-        f"--policy.use_amp={'true' if args.use_amp == 'true' and args.device.startswith('cuda') else 'false'}",
+        f"--accelerator.mixed_precision={precision}",
         "--policy.push_to_hub=false",
         f"--policy.device={args.device}",
         f"--output_dir={out}",
     ]
-    cmd += [a for a in args.lerobot_args.split("+") if a]
+    return cmd + [a for a in args.lerobot_args.split("+") if a]
+
+
+def train(args, dataset_root: Path, repo_id: str, work: Path, progress: Progress,
+          gpu: dict, precision: str) -> tuple[Path, list[dict]]:
+    out = work / "train"
+    exe = Path(sys.executable).with_name("lerobot-train")
+    cmd = train_command(args, str(exe) if exe.exists() else "lerobot-train",
+                        dataset_root, repo_id, out, precision)
     if args.device.startswith("cuda") and not gpu["cuda_available"]:
         raise SystemExit("--device cuda but PyTorch cannot use a GPU here (see event=gpu); "
                          "refusing to train on the CPU")
     progress.set(steps=args.steps, batch_size=args.batch_size, device=args.device,
-                 use_amp=args.use_amp, num_workers=args.num_workers)
+                 mixed_precision=precision, num_workers=args.num_workers)
     logger.info("command: " + " ".join(cmd))
     # Forward every line to our stdout (the job log sees what it always did) and
     # keep the step lines: the job log can come back truncated, so the curve is
@@ -772,6 +786,9 @@ def main(argv: list[str] | None = None) -> int:
                    tabular_data_file=args.tabular_data_file, sequences_file=args.sequences_file,
                    model_output_directory=args.model_output_directory))
     gpu = probe_gpu()
+    precision = mixed_precision(args.use_amp, args.device, gpu)
+    logger.info(kv(event="precision", use_amp=args.use_amp, mixed_precision=precision,
+                   bf16_supported=gpu.get("bf16_supported", False)))
 
     try:
         if args.stage == "probe_io":
@@ -807,6 +824,8 @@ def main(argv: list[str] | None = None) -> int:
                                  + [[sid, f"{rate:.2f} fps, off the median"] for sid, rate in off_rate.items()],
             "fold": fold,
             "lerobot_commit": LEROBOT_COMMIT,
+            "mixed_precision": precision,
+            "policy_type": "act",
             "training": {k: getattr(args, k) for k in (
                 "steps", "batch_size", "num_workers", "use_amp", "chunk_size",
                 "n_action_steps", "image_size", "save_freq", "lerobot_args")},
@@ -817,7 +836,7 @@ def main(argv: list[str] | None = None) -> int:
             logger.info(kv(event="done", stage_arg="prepare", **progress.timings))
             return 0
         with progress.run("train"):
-            ckpt, curve = train(args, dataset_root, repo_id, work, progress, gpu)
+            ckpt, curve = train(args, dataset_root, repo_id, work, progress, gpu, precision)
         provenance["stage_seconds"] = progress.timings
         provenance["steps"], provenance["batch_size"] = args.steps, args.batch_size
         with progress.run("write_model"):

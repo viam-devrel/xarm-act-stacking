@@ -83,3 +83,23 @@ def test_fold_gripper_missing_key_names_found_keys(tmp_path):
 def test_normalize_gripper_xarm_range():
     out = t.normalize_gripper(pd.Series([840.0, 2.0, 900.0, -5.0]).to_numpy(), 840.0, 2.0)
     assert list(out) == [0.0, 1.0, 0.0, 1.0]
+
+
+def test_train_command_is_act():
+    a = args("--steps=300", "--chunk_size=50", "--lerobot_args=--seed=7+--policy.optimizer_lr=5e-5")
+    cmd = t.train_command(a, "lerobot-train", Path("/ds"), "local/xarm-dataset", Path("/out"), "bf16")
+    assert cmd[0] == "lerobot-train"
+    assert "--policy.type=act" in cmd
+    assert not any("scheduler" in c or "use_amp" in c or "policy.path" in c for c in cmd)
+    assert "--policy.chunk_size=50" in cmd and "--policy.n_action_steps=50" in cmd
+    assert "--accelerator.mixed_precision=bf16" in cmd
+    assert "--steps=300" in cmd and "--save_freq=100" in cmd
+    assert cmd[-2:] == ["--seed=7", "--policy.optimizer_lr=5e-5"]
+
+
+def test_mixed_precision():
+    gpu = {"bf16_supported": True}
+    assert t.mixed_precision("true", "cuda", gpu) == "bf16"
+    assert t.mixed_precision("false", "cuda", gpu) == "no"
+    assert t.mixed_precision("true", "cuda", {"bf16_supported": False}) == "no"
+    assert t.mixed_precision("true", "mps", gpu) == "no"
