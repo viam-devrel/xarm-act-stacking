@@ -1,11 +1,16 @@
-# smolvla-so101-training
+# act-xarm
 
-A Viam custom training script that fine-tunes
-[SmolVLA](https://huggingface.co/lerobot/smolvla_base) on demonstrations
-recorded from an SO-101 arm, and produces a model that the
+A Viam custom training script that trains an
+[ACT](https://huggingface.co/docs/lerobot/act) policy from scratch on
+demonstrations recorded from an xArm6, and produces a model that the
 `viam-labs:vla:policy` service can run. It works for any task: the
 instruction for each demonstration comes from a tag, and the component names
 are arguments.
+
+It is a small fork of
+[`viam-labs/smolvla-so101-training`](https://github.com/viam-labs/smolvla-so101-training)
+at commit `dee67ad`. The fork's changes start after the first commit, so
+`git diff` against that commit shows all of them.
 
 ## What it trains on
 
@@ -15,19 +20,21 @@ The script takes a Viam **sequence dataset**: recordings made with
 - **The arm's `JointPositions`**, in degrees. The model's state is the arm's
   joints, plus one for the gripper if there is one.
 - **The gripper's `DoCommand`**, captured with
-  `{"docommand_input": {"get": true}}`. The response needs a numeric
-  `position`; set `gripper_open` and `gripper_closed` to its value at each end.
-  To train without a gripper, pass `gripper=` empty.
-- **Each camera's `GetImages`**. The defaults are an overhead camera and a
-  wrist camera.
+  `{"docommand_input": {"get": true}}`. The response needs a numeric value
+  under the key `gripper_read_key` (default `pos`); set `gripper_open` and
+  `gripper_closed` to its value at each end. To train without a gripper, pass
+  `gripper=` empty.
+- **Each camera's `GetImages`**. The defaults are a scene camera and a wrist
+  camera.
 
-The component names default to `follower-arm`, `follower-gripper`,
-`overhead-camera` and `wrist-camera`. If yours differ, pass `arm`, `gripper`
-and `cameras` (see [Arguments](#arguments)).
-- **A tag holding the instruction**: `cmd:`, for example
-  `cmd:push the mug to the blue square`, or `task:`, which is what the
-  [capture-control web app](https://github.com/viam-labs/capture-control-webapp)
-  writes. A dataset can mix the two.
+The component names default to `xarm`, `xarm-gripper`, `scene-cam` and
+`wrist-cam`. If yours differ, pass `arm`, `gripper` and `cameras` (see
+[Arguments](#arguments)).
+
+The instruction comes from a tag: `task:`, which is what the
+[capture-control web app](https://github.com/viam-labs/capture-control-webapp)
+writes, for example `task:stack the red block on the blue block`, or `cmd:`.
+A dataset can mix the two.
 
 Every sequence must be recorded at the same capture rate. The policy runs at
 that rate, so it is also the rate its controller needs to use.
@@ -38,8 +45,9 @@ that rate, so it is also the rate its controller needs to use.
    with the Cloud Storage transfer manager. This is much faster than reading
    them through the job's `/gcs` mount.
 2. **Joins the gripper to the arm.** Each arm reading is matched with the
-   nearest gripper reading, within 0.05 s. The gripper value is scaled to
-   0 = open, 1 = closed, and added after the arm's joints.
+   nearest gripper reading, within `tolerance_s` (0.05 s by default). The
+   gripper value is scaled to 0 = open, 1 = closed, and added after the arm's
+   joints.
 3. **Checks the capture rate** is the same in every sequence. A sequence more
    than 2% off the median, usually one whose first camera dropped frames, is
    left out with a warning and listed in `viam_training.json`; if more than 10%
@@ -47,37 +55,42 @@ that rate, so it is also the rate its controller needs to use.
 4. **Converts to a LeRobot dataset** with
    [`viam-sequence-to-lerobot`](https://github.com/viam-labs/viam-sequence-to-lerobot).
    The action is the next position, one episode is made per sequence, and the
-   instruction comes from the `cmd:` tag, or the `task:` tag if there is no
-   `cmd:` one.
+   instruction comes from the `task:` tag, or the `cmd:` tag if there is no
+   `task:` one. If `image_size` is set, images are downscaled during this step.
 5. **Checks the dataset**: state and action have one value per joint, every
-   camera is present, and the frame rate and episode count are right.
-6. **Fine-tunes `lerobot/smolvla_base`** with `lerobot-train`. The job stops
-   if PyTorch cannot use a GPU.
+   camera is present, and the frame rate and episode count are right. The
+   report lists each camera's feature key and shape.
+6. **Trains an ACT policy from scratch** with `lerobot-train`, using the
+   ResNet18 ImageNet backbone. The job stops if PyTorch cannot use a GPU.
 7. **Writes the model**. This is the checkpoint, plus `viam_training.json` and
    `loss_curve.json`, which holds the loss at every logged step.
 
-Every log line is plain `key=value` text tagged `smolvla_so101`. A heartbeat
+Every log line is plain `key=value` text tagged `act_xarm`. A heartbeat
 line every minute says which stage is running, so a quiet log means a stall.
 
 ## Running it
 
-The script is `smolvla-so101` in the Viam registry. Run it in the public
+The script is `act-xarm` in the Viam registry. Run it in the public
 training container **LeRobot SmolVLA for SO-101 (0.1: NVIDIA driver env)**.
 The container already has LeRobot, the converter and the base models
-installed. It is built on `huggingface/lerobot-gpu` and pins LeRobot to the
-commit that `viam-labs:vla` 0.2.1 loads checkpoints with, so a model you
-train with it can be deployed.
+installed. It is reused because it pins the same LeRobot commit that
+`viam-labs:vla` loads checkpoints with, so a model you train with it can be
+deployed.
 
 In the Viam app, train a model on your sequence dataset with **Custom**
-training: choose `smolvla-so101` as the script and that container from the
+training: choose `act-xarm` as the script and that container from the
 container list, then add any [arguments](#arguments).
 
 With the CLI (version 1.12.0 or later), find the container's ID with
 `viam train containers list --org-id=<org id>`, then submit:
 
 ```bash
-viam train submit custom from-registry --dataset-id=<dataset id> --org-id=<org id> --model-name=<model name> --model-version=<new version> --script-name=<namespace>:smolvla-so101 --version=<script version> --container-id=<container id> --args=steps=7500
+viam train submit custom from-registry --dataset-id=<dataset id> --org-id=<org id> --model-name=<model name> --model-version=<new version> --script-name=<namespace>:act-xarm --version=<script version> --container-id=<container id> --args=arm=xarm,gripper=xarm-gripper,gripper_read_key=pos,gripper_open=840,gripper_closed=2,cameras="'scene-cam wrist-cam'"
 ```
+
+Viam splits `--args` on commas, so a value that holds a space-separated list,
+like `cameras`, needs single quotes inside double quotes, as above. In the
+Viam app, enter the same `key=value` pairs without the shell quoting.
 
 ```bash
 viam train logs --job-id=<job id>
@@ -89,27 +102,57 @@ you trained.
 
 ## Arguments
 
-Pass these with `--args key=value,key=value`. Viam splits `--args` on commas,
-so a value that holds a list uses `+` between its items.
+Pass these with `--args key=value,key=value`. A value that holds a list uses
+`+` between its items, or spaces inside single quotes where noted.
 
 | Argument | Default | What it sets |
 | --- | --- | --- |
-| `steps` | 3750 | Training steps. The learning-rate schedule and checkpoint interval scale with it |
-| `batch_size` | 64 | Samples per step |
-| `n_action_steps` | 30 | Actions the policy plays out per inference, at most 50. Saved in the model's `config.json` |
-| `use_amp` | `true` | Mixed precision |
+| `steps` | 20000 | Training steps. Tuned on SO-101 data, recheck on xArm data |
+| `batch_size` | 8 | Samples per step |
+| `chunk_size` | 100 | Actions ACT predicts per call |
+| `n_action_steps` | 0 | Actions the policy plays out per call, at most `chunk_size`. 0 means `chunk_size`. Saved in the model's `config.json`. `viam-labs:vla:controller` runs at most `min(actions_per_chunk, n_action_steps)` of each chunk, so keep this at or above the `actions_per_chunk` you deploy with |
+| `save_freq` | 0 | Checkpoint every this many steps. 0 means `steps` / 3 |
+| `log_freq` | 50 | `lerobot-train` logs a line every this many steps |
+| `use_amp` | `true` | Mixed precision. On a GPU that supports bf16 it passes `--accelerator.mixed_precision=bf16`; `viam_training.json` records the precision actually used. Ignored on cpu and mps |
 | `num_workers` | 12 | Data loader workers |
-| `arm` | `follower-arm` | The arm component |
-| `gripper` | `follower-gripper` | The gripper component; empty for no gripper |
-| `gripper_open`, `gripper_closed` | 100, 0 | The gripper's raw readings when open and closed |
-| `cameras` | `overhead-camera wrist-camera` | Camera names, separated by spaces. The first sets the frame clock |
-| `task_prefix` | `cmd: task:` | The tag prefixes that mark the instruction, separated by spaces and tried in order |
+| `arm` | `xarm` | The arm component |
+| `gripper` | `xarm-gripper` | The gripper component; empty for no gripper |
+| `gripper_read_key` | `pos` | The key in the gripper's `{"get": true}` response that holds its reading |
+| `gripper_open`, `gripper_closed` | 840, 2 | The gripper's raw readings when open and closed |
+| `cameras` | `scene-cam wrist-cam` | Camera names, separated by spaces. The first sets the frame clock |
+| `image_size` | 0 | Downscale images so the longest side is this many pixels. 0 keeps the camera's size. Tuned on SO-101 data, recheck on xArm data |
+| `tolerance_s` | 0.05 | How far apart in seconds an arm reading and its gripper reading can be |
+| `task_prefix` | `task: cmd:` | The tag prefixes that mark the instruction, separated by spaces and tried in order |
 | `clamp_joint` | none | `INDEX:MAX_DEGREES`, for example `3:95`, to clamp one joint |
-| `lerobot_args` | none | Any other `lerobot-train` flag, separated by `+`, for example `--policy.optimizer_lr=5e-5+--seed=7` |
-| `stage` | `train` | `prepare` stops before training; `probe_io` only tests the GPU and image copy speed |
+| `lerobot_args` | none | Any other `lerobot-train` flag, separated by `+`. To change the learning rate, set both flags: `--policy.optimizer_lr=5e-5+--policy.optimizer_lr_backbone=5e-5`. Setting only the first leaves the backbone at 1e-5 |
+| `device` | `cuda` | `cuda` in a Viam job; `mps` or `cpu` locally |
+| `vcodec` | `auto` | Video codec. `auto` uses the first candidate that can encode on this machine |
+| `stage` | `train` | `prepare` stops before training; `probe_io` only tests the image copy speed |
 
-The training defaults follow `viam-sequence-to-lerobot`'s
-`scripts/train_job.toml`.
+The I/O tuning arguments (`copy_images`, `copy_threads`, `copy_method`,
+`probe_files`, `probe_tests`, `heartbeat_s`, `binary_root`, `work_dir`) are
+not listed here. See `--help`.
+
+### Using SO-101 data
+
+To train on an SO-101 sequence dataset instead, override the component
+arguments: `arm=<so101 arm>`, `gripper=<so101 gripper>`,
+`gripper_read_key=position`, `gripper_open=100`, `gripper_closed=0`, and
+`cameras` set to the dataset's camera names.
+
+### Cameras
+
+Keep camera resolution and settings the same between recording and
+deployment. The controller's `image_fit: pad` scales each image to the trained
+shape and keeps its aspect ratio, so a different aspect ratio adds black bars
+that training never saw. The policy's camera feature keys are
+`observation.images.<component>`, with hyphens in the component name turned
+into underscores.
+
+## Choosing the defaults
+
+Placeholder. The `steps` and `image_size` defaults, and the rest of this
+section, are set after a measured job.
 
 ## Running it locally
 
@@ -127,11 +170,11 @@ This is slow, so it is meant for checking a dataset, not for training a model.
 ## Publishing a new version
 
 ```bash
-tar -czf smolvla-so101-<version>.tar.gz setup.py model
+tar -czf act-xarm-<version>.tar.gz setup.py model
 ```
 
 ```bash
-viam training-script upload --org-id=<org id> --path=smolvla-so101-<version>.tar.gz --script-name=smolvla-so101 --version=<version> --framework=registry --module-resource=viam-labs:vla:policy --visibility=<private|public>
+viam training-script upload --org-id=<org id> --path=act-xarm-<version>.tar.gz --script-name=act-xarm --version=<version> --framework=registry --module-resource=viam-labs:vla:policy --visibility=<private|public>
 ```
 
 Bump `version` in `setup.py` to match.
