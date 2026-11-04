@@ -1,7 +1,8 @@
-"""SmolVLA training script for Viam custom training.
+"""ACT training script for Viam custom training.
 
-Takes a Viam sequence dataset of SO-101 demonstrations and produces a SmolVLA
-checkpoint that ``viam-labs:vla:policy`` can load.
+Takes a Viam sequence dataset of xArm6 demonstrations and produces a LeRobot
+ACT checkpoint that ``viam-labs:vla:policy`` can load. Forked from
+viam-labs/smolvla-so101-training at dee67ad.
 
 Viam runs this with the sequence dataset's three Parquet files and an output
 directory. Custom arguments come from ``--args key=value,...``.
@@ -9,9 +10,9 @@ directory. Custom arguments come from ``--args key=value,...``.
 Stages:
   prepare  lay out the export, copy images locally, fold the gripper into the
            arm's joints, measure fps, convert to LeRobot, check the dataset.
-  train    prepare, then fine-tune smolvla_base and write the checkpoint.
+  train    prepare, then train an ACT policy and write the checkpoint.
 
-Every log line from this script is tagged ``smolvla_so101`` and written as
+Every log line from this script is tagged ``act_xarm`` and written as
 plain ``key=value`` text. A heartbeat line every ``--heartbeat_s`` seconds says
 which stage is running and how far it has got, so a quiet log means a stall.
 """
@@ -37,7 +38,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-logger = logging.getLogger("smolvla_so101")
+logger = logging.getLogger("act_xarm")
 
 # Fraction a sequence's measured frame rate may differ from the dataset median.
 FPS_TOLERANCE = 0.02
@@ -66,35 +67,39 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     # Ours.
     p.add_argument("--stage", choices=("prepare", "train", "probe_io"), default="train",
                    help="probe_io: time image-copy methods on a sample, then exit")
-    p.add_argument("--arm", default="follower-arm")
-    p.add_argument("--gripper", default="follower-gripper",
+    p.add_argument("--arm", default="xarm")
+    p.add_argument("--gripper", default="xarm-gripper",
                    help="gripper component; empty for no gripper channel")
-    p.add_argument("--gripper_open", type=float, default=100.0)
-    p.add_argument("--gripper_closed", type=float, default=0.0)
-    p.add_argument("--cameras", default="overhead-camera wrist-camera",
+    p.add_argument("--gripper_read_key", default="pos",
+                   help="key in the gripper's DoCommand {\"get\": true} response that holds its reading")
+    p.add_argument("--gripper_open", type=float, default=840.0)
+    p.add_argument("--gripper_closed", type=float, default=2.0)
+    p.add_argument("--cameras", default="scene-cam wrist-cam",
                    help="space-separated; the first sets the frame clock")
+    p.add_argument("--image_size", type=int, default=0,
+                   help="downscale images so the longest side is this many pixels; 0 keeps the camera's size")
     p.add_argument("--clamp_joint", default="",
                    help="INDEX:MAX_DEGREES, e.g. 3:95; empty for no clamp")
     p.add_argument("--tolerance_s", type=float, default=0.05)
-    p.add_argument("--task_prefix", default="cmd: task:",
+    p.add_argument("--task_prefix", default="task: cmd:",
                    help="space-separated tag prefixes that mark the instruction, tried in order; "
                         "task: is what the capture-control web app writes")
-    # Training defaults follow viam-sequence-to-lerobot's scripts/train_job.toml
-    # (smolvla-box-bot): batch 64, AMP, 12 loader workers, 30 actions per call.
-    p.add_argument("--steps", type=int, default=3750)
-    p.add_argument("--batch_size", type=int, default=64)
+    # Training defaults: ACT's own (batch 8, chunk 100). steps is tuned against
+    # a real job; see the README's "Choosing the defaults".
+    p.add_argument("--steps", type=int, default=20000)
+    p.add_argument("--batch_size", type=int, default=8)
     p.add_argument("--num_workers", type=int, default=12, help="lerobot-train data loader workers")
     p.add_argument("--use_amp", choices=("true", "false"), default="true",
                    help="mixed precision; true on a GPU, ignored on cpu and mps")
-    p.add_argument("--n_action_steps", type=int, default=30,
-                   help="actions executed per inference call (<= chunk_size 50); saved in config.json")
-    p.add_argument("--warmup_steps", type=int, default=0,
-                   help="LR warmup in optimizer steps; 0 = steps / 30, as train_job.toml")
-    p.add_argument("--decay_steps", type=int, default=0, help="LR decay in optimizer steps; 0 = steps")
+    p.add_argument("--chunk_size", type=int, default=100, help="actions ACT predicts per call")
+    p.add_argument("--n_action_steps", type=int, default=0,
+                   help="actions executed per call, saved in config.json; 0 = chunk_size. "
+                        "viam-labs:vla:controller executes min(actions_per_chunk, this), so keep "
+                        "it at or above the actions_per_chunk you deploy with")
     p.add_argument("--save_freq", type=int, default=0, help="checkpoint every N steps; 0 = steps / 3")
     p.add_argument("--lerobot_args", default="",
                    help="extra lerobot-train flags, separated by + (Viam --args splits on commas), "
-                        "e.g. --policy.optimizer_lr=5e-5+--seed=7")
+                        "e.g. --policy.optimizer_lr=5e-5+--policy.optimizer_lr_backbone=5e-5")
     p.add_argument("--log_freq", type=int, default=50, help="lerobot-train log line every N steps")
     p.add_argument("--device", default="cuda", help="cuda in a Viam job; mps or cpu locally")
     p.add_argument("--vcodec", default="auto",
@@ -115,7 +120,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                    help="directory relative image paths resolve against; "
                         "default: the binary Parquet file's parent's parent")
     p.add_argument("--work_dir", default="", help="default: a temporary directory")
-    return p.parse_args(argv)
+    args = p.parse_args(argv)
+    if args.chunk_size < 1:
+        p.error(f"--chunk_size must be at least 1, got {args.chunk_size}")
+    if not 0 <= args.n_action_steps <= args.chunk_size:
+        p.error(f"--n_action_steps must be 0 to --chunk_size ({args.chunk_size}), got {args.n_action_steps}")
+    args.n_action_steps = args.n_action_steps or args.chunk_size
+    return args
 
 
 # --- Progress: stage timings and a heartbeat ---------------------------------
@@ -744,8 +755,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     progress = Progress()
     stop = start_heartbeat(progress, args.heartbeat_s)
-    work = Path(args.work_dir) if args.work_dir else Path(tempfile.mkdtemp(prefix="smolvla-so101-"))
-    export_dir, dataset_root, repo_id = work / "export", work / "lerobot", "local/so101-dataset"
+    work = Path(args.work_dir) if args.work_dir else Path(tempfile.mkdtemp(prefix="act-xarm-"))
+    export_dir, dataset_root, repo_id = work / "export", work / "lerobot", "local/xarm-dataset"
     for d in (dataset_root, export_dir):
         if d.exists():
             shutil.rmtree(d)
@@ -790,8 +801,8 @@ def main(argv: list[str] | None = None) -> int:
             "fold": fold,
             "lerobot_commit": LEROBOT_COMMIT,
             "training": {k: getattr(args, k) for k in (
-                "steps", "batch_size", "num_workers", "use_amp", "n_action_steps",
-                "warmup_steps", "decay_steps", "save_freq", "lerobot_args")},
+                "steps", "batch_size", "num_workers", "use_amp", "chunk_size",
+                "n_action_steps", "image_size", "save_freq", "lerobot_args")},
             "stage_seconds": progress.timings,
         }
         (work / "dataset_report.json").write_text(json.dumps(provenance, indent=2))
