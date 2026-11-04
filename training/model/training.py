@@ -123,6 +123,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     args = p.parse_args(argv)
     if args.chunk_size < 1:
         p.error(f"--chunk_size must be at least 1, got {args.chunk_size}")
+    if args.image_size < 0:
+        p.error(f"--image_size must be 0 or more, got {args.image_size}")
     if not 0 <= args.n_action_steps <= args.chunk_size:
         p.error(f"--n_action_steps must be 0 to --chunk_size ({args.chunk_size}), got {args.n_action_steps}")
     args.n_action_steps = args.n_action_steps or args.chunk_size

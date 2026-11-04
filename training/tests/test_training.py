@@ -34,6 +34,11 @@ def test_n_action_steps_above_chunk_size_exits():
         args("--chunk_size=50", "--n_action_steps=100")
 
 
+def test_negative_image_size_exits():
+    with pytest.raises(SystemExit):
+        args("--image_size=-1")
+
+
 def test_scheduler_args_are_gone():
     with pytest.raises(SystemExit):
         args("--warmup_steps=10")
