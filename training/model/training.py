@@ -721,11 +721,13 @@ def train_command(args, exe: str, dataset_root: Path, repo_id: str, out: Path,
         f"--save_freq={args.save_freq or max(1, args.steps // 3)}",
         f"--policy.chunk_size={args.chunk_size}",
         f"--policy.n_action_steps={args.n_action_steps}",
-        f"--accelerator.mixed_precision={precision}",
         "--policy.push_to_hub=false",
         f"--policy.device={args.device}",
         f"--output_dir={out}",
     ]
+    # "no" is LeRobot's default, and draccus would parse a bare no as the boolean False.
+    if precision != "no":
+        cmd.append(f"--accelerator.mixed_precision={precision}")
     return cmd + [a for a in args.lerobot_args.split("+") if a]
 
 

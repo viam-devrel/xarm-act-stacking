@@ -102,6 +102,12 @@ def test_train_command_is_act():
     assert cmd[-2:] == ["--seed=7", "--policy.optimizer_lr=5e-5"]
 
 
+def test_train_command_omits_precision_flag_when_no():
+    a = args()
+    cmd = t.train_command(a, "lerobot-train", Path("/ds"), "local/xarm-dataset", Path("/out"), "no")
+    assert not any(c.startswith("--accelerator.mixed_precision") for c in cmd)
+
+
 def test_mixed_precision():
     gpu = {"bf16_supported": True}
     assert t.mixed_precision("true", "cuda", gpu) == "bf16"
