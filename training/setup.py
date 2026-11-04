@@ -8,7 +8,7 @@ from setuptools import find_packages, setup
 
 setup(
     name="act-xarm",
-    version="0.0.1",
+    version="0.0.2",
     packages=find_packages(),
     install_requires=[
         "lerobot[training] @ git+https://github.com/huggingface/lerobot@ff7cc3de1de830f5f3276918a013d04bdf9ea4be",
