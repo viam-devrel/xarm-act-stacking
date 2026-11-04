@@ -107,7 +107,7 @@ Pass these with `--args key=value,key=value`. A value that holds a list uses
 
 | Argument | Default | What it sets |
 | --- | --- | --- |
-| `steps` | 20000 | Training steps. Tuned on SO-101 data, recheck on xArm data |
+| `steps` | 20000 | Training steps. Placeholder; see Choosing the defaults |
 | `batch_size` | 8 | Samples per step |
 | `chunk_size` | 100 | Actions ACT predicts per call |
 | `n_action_steps` | 0 | Actions the policy plays out per call, at most `chunk_size`. 0 means `chunk_size`. Saved in the model's `config.json`. `viam-labs:vla:controller` runs at most `min(actions_per_chunk, n_action_steps)` of each chunk, so keep this at or above the `actions_per_chunk` you deploy with |
@@ -120,14 +120,14 @@ Pass these with `--args key=value,key=value`. A value that holds a list uses
 | `gripper_read_key` | `pos` | The key in the gripper's `{"get": true}` response that holds its reading |
 | `gripper_open`, `gripper_closed` | 840, 2 | The gripper's raw readings when open and closed |
 | `cameras` | `scene-cam wrist-cam` | Camera names, separated by spaces. The first sets the frame clock |
-| `image_size` | 0 | Downscale images so the longest side is this many pixels. 0 keeps the camera's size. Tuned on SO-101 data, recheck on xArm data |
+| `image_size` | 0 | Downscale images so the longest side is this many pixels. 0 keeps the camera's size. Placeholder; see Choosing the defaults |
 | `tolerance_s` | 0.05 | How far apart in seconds an arm reading and its gripper reading can be |
 | `task_prefix` | `task: cmd:` | The tag prefixes that mark the instruction, separated by spaces and tried in order |
 | `clamp_joint` | none | `INDEX:MAX_DEGREES`, for example `3:95`, to clamp one joint |
 | `lerobot_args` | none | Any other `lerobot-train` flag, separated by `+`. To change the learning rate, set both flags: `--policy.optimizer_lr=5e-5+--policy.optimizer_lr_backbone=5e-5`. Setting only the first leaves the backbone at 1e-5 |
 | `device` | `cuda` | `cuda` in a Viam job; `mps` or `cpu` locally |
 | `vcodec` | `auto` | Video codec. `auto` uses the first candidate that can encode on this machine |
-| `stage` | `train` | `prepare` stops before training; `probe_io` only tests the image copy speed |
+| `stage` | `train` | `prepare` stops before training; `probe_io` only tests the GPU and image copy speed |
 
 The I/O tuning arguments (`copy_images`, `copy_threads`, `copy_method`,
 `probe_files`, `probe_tests`, `heartbeat_s`, `binary_root`, `work_dir`) are
@@ -165,9 +165,13 @@ exported with `viam dataset export`:
 python -m model.training --binary_data_file=<dir>/binary_data.parquet --tabular_data_file=<dir>/tabular_data.parquet --sequences_file=<dir>/sequences.parquet --model_output_directory=<out> --device=mps --steps=200
 ```
 
+`viam training-script test-local` also works. The script accepts and ignores the `--dataset_file` argument it passes.
+
 This is slow, so it is meant for checking a dataset, not for training a model.
 
 ## Publishing a new version
+
+From `training/`:
 
 ```bash
 tar -czf act-xarm-<version>.tar.gz setup.py model
@@ -181,4 +185,4 @@ Bump `version` in `setup.py` to match.
 
 ## License
 
-Apache 2.0. See `LICENSE`.
+Apache 2.0. See [LICENSE](../LICENSE).
