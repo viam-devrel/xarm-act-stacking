@@ -32,6 +32,7 @@
       "attributes": {
         "policy_service": "act-policy",
         "arm": "xarm",
+        "task": "stack the red block on the blue block",
         "cameras": {
           "observation.images.scene_cam": "scene-cam",
           "observation.images.wrist_cam": "wrist-cam"
