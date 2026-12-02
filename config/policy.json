@@ -1,0 +1,59 @@
+{
+  "modules": [
+    {
+      "type": "registry",
+      "name": "viam-labs_vla",
+      "module_id": "viam-labs:vla",
+      "version": "0.5.0"
+    }
+  ],
+  "packages": [
+    {
+      "name": "xarm-stacking",
+      "package": "<org-id>/xarm-stacking",
+      "version": "<model-version>",
+      "type": "ml_model"
+    }
+  ],
+  "services": [
+    {
+      "name": "act-policy",
+      "api": "rdk:service:generic",
+      "model": "viam-labs:vla:policy",
+      "attributes": {
+        "model_path": "${packages.ml_model.xarm-stacking}",
+        "device": "auto"
+      }
+    },
+    {
+      "name": "act-controller",
+      "api": "rdk:service:generic",
+      "model": "viam-labs:vla:controller",
+      "attributes": {
+        "policy_service": "act-policy",
+        "arm": "xarm",
+        "cameras": {
+          "observation.images.scene_cam": "scene-cam",
+          "observation.images.wrist_cam": "wrist-cam"
+        },
+        "state_joint_indices": [0, 1, 2, 3, 4, 5],
+        "gripper": {
+          "type": "do_command",
+          "name": "xarm-gripper",
+          "read_key": "pos",
+          "open_value": 840.0,
+          "closed_value": 2.0
+        },
+        "fps": 10.0,
+        "rpc_timeout_s": 12.0,
+        "state_units": "degrees",
+        "action_units": "degrees",
+        "safety": {
+          "max_vel_degs_per_sec": 60.0,
+          "max_start_delta_degs": 15.0,
+          "stop_on_error": true
+        }
+      }
+    }
+  ]
+}

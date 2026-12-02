@@ -1,0 +1,163 @@
+{
+  "modules": [
+    {
+      "type": "registry",
+      "name": "viam_ufactory",
+      "module_id": "viam:ufactory",
+      "version": "1.1.38"
+    },
+    {
+      "type": "registry",
+      "name": "devrel_so101-arm",
+      "module_id": "devrel:so101-arm",
+      "version": "0.15.0"
+    },
+    {
+      "type": "registry",
+      "name": "viam_realsense",
+      "module_id": "viam:realsense",
+      "version": "0.22.6"
+    },
+    {
+      "type": "registry",
+      "name": "viam_obstacle-pack",
+      "module_id": "viam:obstacle-pack",
+      "version": "0.0.6-rc.8"
+    },
+    {
+      "type": "registry",
+      "name": "erh_vmodutils",
+      "module_id": "erh:vmodutils",
+      "version": "0.4.7"
+    },
+    {
+      "type": "registry",
+      "name": "viam_teleop",
+      "module_id": "viam:teleop",
+      "version": "0.0.2"
+    }
+  ],
+  "components": [
+    {
+      "name": "xarm",
+      "api": "rdk:component:arm",
+      "model": "viam:ufactory:xArm6",
+      "attributes": {
+        "host": "192.168.1.100"
+      },
+      "frame": {
+        "parent": "world"
+      }
+    },
+    {
+      "name": "xarm-gripper",
+      "api": "rdk:component:gripper",
+      "model": "viam:ufactory:gripper",
+      "attributes": {
+        "arm": "xarm"
+      },
+      "frame": {
+        "parent": "xarm"
+      }
+    },
+    {
+      "name": "wrist-cam",
+      "api": "rdk:component:camera",
+      "model": "viam:camera:realsense",
+      "attributes": {
+        "sensors": ["color"]
+      }
+    },
+    {
+      "name": "scene-cam",
+      "api": "rdk:component:camera",
+      "model": "rdk:builtin:webcam",
+      "attributes": {
+        "video_path": "<your-webcam-video-path>"
+      }
+    },
+    {
+      "name": "leader-arm",
+      "api": "rdk:component:arm",
+      "model": "devrel:so101:arm",
+      "attributes": {
+        "port": "/dev/ttyUSB0",
+        "manual_mode": {
+          "release_torque": true
+        }
+      }
+    },
+    {
+      "name": "leader-gripper",
+      "api": "rdk:component:gripper",
+      "model": "devrel:so101:gripper",
+      "attributes": {
+        "arm": "leader-arm",
+        "gripper_type": "leader"
+      }
+    },
+    {
+      "name": "table",
+      "api": "rdk:component:generic",
+      "model": "viam:obstacle-pack:obstacle",
+      "attributes": {
+        "geometries": [{ "type": "box", "x": 1800, "y": 1100, "z": 40 }]
+      },
+      "frame": {
+        "parent": "world",
+        "translation": { "x": 500, "y": 0, "z": -20 },
+        "orientation": {
+          "type": "ov_degrees",
+          "value": { "x": 0, "y": 0, "z": 1, "th": 0 }
+        }
+      }
+    },
+    {
+      "name": "follower-home",
+      "api": "rdk:component:switch",
+      "model": "erh:vmodutils:arm-position-saver",
+      "attributes": {
+        "arm": "xarm"
+      }
+    },
+    {
+      "name": "leader-home",
+      "api": "rdk:component:switch",
+      "model": "erh:vmodutils:arm-position-saver",
+      "attributes": {
+        "arm": "leader-arm"
+      }
+    }
+  ],
+  "services": [
+    {
+      "name": "teleop",
+      "api": "rdk:service:generic",
+      "model": "viam:teleop:leader-follower",
+      "attributes": {
+        "leader_arm": "leader-arm",
+        "leader_gripper": "leader-gripper",
+        "follower_component": "xarm-gripper",
+        "follower_gripper": "xarm-gripper",
+        "leader_tool_offset_mm": { "x": 0, "y": 0, "z": 96 },
+        "leader_hold": "manual",
+        "leader_gripper_commands": {
+          "on_start": [{ "command": "set_torque", "enable": false }]
+        },
+        "leader_gripper_read_command": { "command": "get_position" },
+        "leader_gripper_read_key": "position_percentage",
+        "follower_gripper_mode": "command",
+        "follower_gripper_command": { "set": "$steps" },
+        "gripper_range": 850,
+        "gripper_invert": false,
+        "scale": 2.0,
+        "origin_translation_mm": { "x": 0, "y": 0, "z": 0 },
+        "origin_orientation": {
+          "type": "ov_degrees",
+          "value": { "x": 0, "y": 0, "z": 1, "th": 0 }
+        },
+        "align_on_start": false
+      }
+    }
+  ]
+}
