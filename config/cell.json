@@ -20,12 +20,6 @@
     },
     {
       "type": "registry",
-      "name": "viam_obstacle-pack",
-      "module_id": "viam:obstacle-pack",
-      "version": "0.0.6-rc.8"
-    },
-    {
-      "type": "registry",
       "name": "erh_vmodutils",
       "module_id": "erh:vmodutils",
       "version": "0.4.7"
@@ -173,22 +167,6 @@
       "attributes": {
         "arm": "leader-arm",
         "gripper_type": "leader"
-      }
-    },
-    {
-      "name": "table",
-      "api": "rdk:component:generic",
-      "model": "viam:obstacle-pack:obstacle",
-      "attributes": {
-        "geometries": [{ "type": "box", "x": 1800, "y": 1100, "z": 40 }]
-      },
-      "frame": {
-        "parent": "world",
-        "translation": { "x": 500, "y": 0, "z": -20 },
-        "orientation": {
-          "type": "ov_degrees",
-          "value": { "x": 0, "y": 0, "z": 1, "th": 0 }
-        }
       }
     },
     {
