@@ -6,6 +6,7 @@ Machine configuration for the workshop. Each file matches the config shown on th
   - `components.xarm.attributes.host`
   - `components.leader-arm.attributes.port`
   - `components.scene-cam.attributes.video_path`
+  - `components.wrist-cam.attributes.serial_number`
   - the teleop mapping: `scale`, `origin_translation_mm`, `origin_orientation`, and, if your gripper mirrors backwards, `gripper_invert`
 - `policy.json`: the module, model package, and policy and controller services from Phase 6, plus the optional `episode-runner` service from Phase 7. Add its entries to your machine's JSON config, and replace `<org-id>` and `<model-version>` with your organization ID and the model version your training job produced.
 

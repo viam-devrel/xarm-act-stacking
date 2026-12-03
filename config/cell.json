@@ -106,6 +106,7 @@
       "api": "rdk:component:camera",
       "model": "viam:camera:realsense",
       "attributes": {
+        "serial_number": "<your-realsense-serial>",
         "sensors": ["color"],
         "width_px": 640,
         "height_px": 480
