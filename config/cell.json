@@ -43,38 +43,117 @@
       "api": "rdk:component:arm",
       "model": "viam:ufactory:xArm6",
       "attributes": {
-        "host": "192.168.1.100"
+        "host": "192.168.1.100",
+        "speed_degs_per_sec": 120,
+        "acceleration_degs_per_sec_per_sec": 300
       },
       "frame": {
         "parent": "world"
-      }
+      },
+      "service_configs": [
+        {
+          "type": "data_manager",
+          "attributes": {
+            "capture_methods": [
+              {
+                "method": "JointPositions",
+                "capture_frequency_hz": 10,
+                "disabled": true
+              }
+            ]
+          }
+        }
+      ]
     },
     {
       "name": "xarm-gripper",
       "api": "rdk:component:gripper",
       "model": "viam:ufactory:gripper",
       "attributes": {
-        "arm": "xarm"
+        "arm": "xarm",
+        "gripper_speed": 4000
       },
       "frame": {
-        "parent": "xarm"
-      }
+        "parent": "xarm",
+        "translation": { "x": 0, "y": 0, "z": 105 },
+        "orientation": {
+          "type": "ov_degrees",
+          "value": { "x": 0, "y": 0, "z": 1, "th": 180 }
+        },
+        "geometry": {
+          "type": "box",
+          "label": "gripper-full",
+          "x": 75,
+          "y": 120,
+          "z": 200,
+          "translation": { "x": 0, "y": 0, "z": -10 }
+        }
+      },
+      "service_configs": [
+        {
+          "type": "data_manager",
+          "attributes": {
+            "capture_methods": [
+              {
+                "method": "DoCommand",
+                "capture_frequency_hz": 10,
+                "disabled": true,
+                "additional_params": {
+                  "docommand_input": { "get": true }
+                }
+              }
+            ]
+          }
+        }
+      ]
     },
     {
       "name": "wrist-cam",
       "api": "rdk:component:camera",
       "model": "viam:camera:realsense",
       "attributes": {
-        "sensors": ["color"]
-      }
+        "sensors": ["color"],
+        "width_px": 640,
+        "height_px": 480
+      },
+      "service_configs": [
+        {
+          "type": "data_manager",
+          "attributes": {
+            "capture_methods": [
+              {
+                "method": "GetImages",
+                "capture_frequency_hz": 10,
+                "disabled": true
+              }
+            ]
+          }
+        }
+      ]
     },
     {
       "name": "scene-cam",
       "api": "rdk:component:camera",
       "model": "rdk:builtin:webcam",
       "attributes": {
-        "video_path": "<your-webcam-video-path>"
-      }
+        "video_path": "<your-webcam-video-path>",
+        "width_px": 640,
+        "height_px": 480
+      },
+      "service_configs": [
+        {
+          "type": "data_manager",
+          "attributes": {
+            "capture_methods": [
+              {
+                "method": "GetImages",
+                "capture_frequency_hz": 10,
+                "disabled": true
+              }
+            ]
+          }
+        }
+      ]
     },
     {
       "name": "leader-arm",
@@ -139,7 +218,11 @@
         "leader_gripper": "leader-gripper",
         "follower_component": "xarm-gripper",
         "follower_gripper": "xarm-gripper",
-        "leader_tool_offset_mm": { "x": 0, "y": 0, "z": 96 },
+        "leader_tool_offset_mm": { "x": 0, "y": 0, "z": 100 },
+        "tool_orientation": {
+          "type": "ov_degrees",
+          "value": { "x": 0, "y": 0, "z": 1, "th": -90 }
+        },
         "leader_hold": "manual",
         "leader_gripper_commands": {
           "on_start": [{ "command": "set_torque", "enable": false }]
@@ -150,13 +233,13 @@
         "follower_gripper_command": { "set": "$steps" },
         "gripper_range": 850,
         "gripper_invert": false,
-        "scale": 2.0,
+        "scale": 2.5,
         "origin_translation_mm": { "x": 0, "y": 0, "z": 0 },
         "origin_orientation": {
           "type": "ov_degrees",
           "value": { "x": 0, "y": 0, "z": 1, "th": 0 }
         },
-        "align_on_start": false
+        "align_on_start": true
       }
     }
   ]

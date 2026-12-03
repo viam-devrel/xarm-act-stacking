@@ -4,7 +4,7 @@
       "type": "registry",
       "name": "viam-labs_vla",
       "module_id": "viam-labs:vla",
-      "version": "0.5.0"
+      "version": "0.6.0"
     }
   ],
   "packages": [
@@ -32,19 +32,27 @@
       "attributes": {
         "policy_service": "act-policy",
         "arm": "xarm",
-        "task": "stack the red block on the blue block",
+        "task": "stack the red block on the green block",
         "cameras": {
           "observation.images.scene_cam": "scene-cam",
           "observation.images.wrist_cam": "wrist-cam"
         },
-        "state_joint_indices": [0, 1, 2, 3, 4, 5],
+        "state_joint_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
         "gripper": {
           "type": "do_command",
           "name": "xarm-gripper",
           "read_key": "pos",
-          "open_value": 840.0,
-          "closed_value": 2.0
+          "open_value": 850.0,
+          "closed_value": 0.0
         },
+        "arm_write": "stream",
         "fps": 10.0,
         "rpc_timeout_s": 12.0,
         "state_units": "degrees",
@@ -54,6 +62,17 @@
           "max_start_delta_degs": 15.0,
           "stop_on_error": true
         }
+      }
+    },
+    {
+      "name": "episode-runner",
+      "api": "rdk:service:generic",
+      "model": "viam-labs:capture-control:episode-runner",
+      "attributes": {
+        "executor": "act-controller",
+        "capture_sensor": "demo-capture",
+        "teleop": "teleop",
+        "teleop_safe_takeover": false
       }
     }
   ]
